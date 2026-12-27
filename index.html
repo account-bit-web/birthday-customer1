@@ -116,9 +116,26 @@ button:active{transform:scale(.93)}
   </div>
 </dialog>
 
-<dialog id="lock"><h2 style="color:#f7dcda">♥ Only for you ♥</h2>
-<form id="key"><p><input id="pw" type="password" aria-label="Password" placeholder="Password" required style="font:1.1rem system-ui;padding:.8rem;border-radius:99px;text-align:center"></p>
-<button>Unlock</button></form><p id="msg" aria-live="polite" style="color:#fff8ef"></p></dialog>
+<style>
+#lock[open]{display:grid;place-items:center;overflow:hidden;padding:1.2rem;background:linear-gradient(130deg,#2a0914,#7a2440,#3d0f20,#8a3355);background-size:300% 300%;animation:flow 10s ease infinite;transition:opacity .9s,transform .9s}
+#lock.gone{opacity:0;transform:scale(1.25)}
+.card{position:relative;z-index:1;width:min(22rem,100%);padding:2.2rem 1.4rem;border-radius:2rem;background:#ffffff18;border:1px solid #ffffff40;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 0 60px #ff8fab55;animation:rise 1s both}
+.card .big{font-size:5rem;line-height:1;color:#f7b6c2;text-shadow:0 0 40px #ff6f91;animation:throb 1.5s ease-in-out infinite}
+#lock input{width:100%;font:600 1.1rem system-ui;text-align:center;padding:.9rem;margin:1.2rem 0 1rem;border-radius:99px;border:2px solid #eab8bd;background:#fff8ef;color:#3d0f20;transition:box-shadow .3s}
+#lock input:focus{outline:0;box-shadow:0 0 0 5px #ff8fab66,0 0 30px #ff8fab}
+#lock button{width:100%;border:0;color:#fff;background:linear-gradient(90deg,#d9577a,#e8a06d,#d9577a);background-size:200%;animation:flow 3s linear infinite}
+#lock .shake{animation:shake .45s}
+#lock i{position:absolute;bottom:-3rem;font-style:normal;color:#f7b6c2;opacity:.55;animation:up linear infinite}
+@keyframes flow{50%{background-position:100% 50%}}
+@keyframes throb{15%{transform:scale(1.22)}30%{transform:scale(1)}45%{transform:scale(1.14)}}
+@keyframes up{to{transform:translateY(-115vh) rotate(360deg)}}
+@keyframes shake{25%{translate:-12px 0}75%{translate:12px 0}}
+</style>
+<dialog id="lock" aria-label="Enter password"><div class="card">
+<div class="big" aria-hidden="true">♥</div><h2 style="color:#f7dcda">Only for you</h2>
+<form id="key"><input id="pw" type="password" aria-label="Password" placeholder="Our secret password" required>
+<button>Unlock My Heart</button></form><p id="msg" aria-live="polite" style="color:#fff8ef;margin-top:.8rem"></p>
+</div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script type="text/template" id="app">
@@ -298,7 +315,19 @@ startSong();
 <script>
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const lock = document.getElementById("lock"), msg = document.getElementById("msg"), key = document.getElementById("key");
-lock.style.cssText = "background:#3d0f20;padding-top:25vh";
+for (let i = 0; i < 24; i++) {
+  const h = document.createElement("i");
+  h.textContent = i % 4 ? "♥" : "✦";
+  h.setAttribute("aria-hidden", "true");
+  h.style.cssText = `left:${Math.random() * 95}%;font-size:${1 + Math.random() * 1.8}rem;animation-duration:${6 + Math.random() * 7}s;animation-delay:-${Math.random() * 12}s`;
+  lock.append(h);
+}
+const shake = text => {
+  msg.textContent = text;
+  key.classList.remove("shake");
+  void key.offsetWidth;
+  key.classList.add("shake");
+};
 lock.addEventListener("cancel", e => e.preventDefault());
 lock.showModal();
 key.onsubmit = async e => {
@@ -307,13 +336,18 @@ key.onsubmit = async e => {
   const {data: r, error} = await db.rpc("get_site", {p_id: SITE_ID, p_pass: document.getElementById("pw").value});
   if (error) return msg.textContent = "Could not connect. Try again.";
   if (r.status === "locked") return msg.textContent = "Your surprise opens on " + new Date(r.open_at).toLocaleString();
-  if (r.status !== "ok") return msg.textContent = "Wrong password. Try again.";
+  if (r.status !== "ok") return shake("Not quite, my love. Try again.");
   const d = r.data, when = d.when || [];
   window.SITE = {...d, name: d.name || "My Love", myName: d.sign || "", musicFile: d.song || "",
     letter: (d.letter || "").split("\n").filter(Boolean),
     openWhen: Object.fromEntries(when.map(w => [w.title, w.text])), whenPhotos: when.map(w => w.photo),
     cards: (d.cards || []).map(c => ({...c, icon: "♥"})), wishTitle: d.wishTitle || "Make a wish", wishText: d.wishText || ""};
-  lock.close();
+  lock.classList.add("gone");
+  setTimeout(() => {
+    lock.close();
+    if (!calm) for (let i = 0; i < 120; i++)
+      add(i % 3 ? "heart" : "spark", innerWidth / 2, innerHeight / 2, {vx: rand(-6, 6), vy: rand(-7, 4), s: rand(12, 26), fade: .009});
+  }, 900);
   const run = document.createElement("script");
   run.textContent = document.getElementById("app").textContent;
   document.body.append(run);
