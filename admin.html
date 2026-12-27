@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Admin</title>
+<style>
+body{font:16px/1.5 system-ui;background:#fff1ee;color:#3d0f20;max-width:32rem;margin:auto;padding:1rem}
+input,textarea{display:block;width:100%;box-sizing:border-box;font:inherit;padding:.6rem;margin:.2rem 0 .8rem;border:1px solid #caa;border-radius:.6rem}
+button{font:600 1rem system-ui;padding:.7rem 1.2rem;border:0;border-radius:99px;background:#6b1e35;color:#fff;margin:.3rem 0}
+fieldset{border:1px solid #eab8bd;border-radius:1rem;margin:0 0 .8rem;background:#fff}
+#bar{position:sticky;bottom:0;background:#fff1ee;padding:.5rem 0}
+</style>
+</head>
+<body>
+<h1>Edit your website</h1>
+<form id="login"><input id="email" type="email" placeholder="Email" required><input id="pass" type="password" placeholder="Login password" required><button>Log in</button></form>
+<div id="editor" hidden></div>
+<p id="msg" aria-live="polite"></p>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+let data, busy = 0;
+
+function field(obj, key, label, type = "text") {
+  if (type === "file") {
+    const status = el("small", {textContent: obj[key] ? "✔ file added" : "no file"});
+    const input = el("input", {type: "file", accept: key === "song" ? "audio/*" : /video/i.test(key) ? "video/*" : "image/*"});
+    input.onchange = async () => {
+      const f = input.files[0];
+      if (!f) return;
+      busy++; status.textContent = "Uploading…";
+      const path = SITE_ID + "/" + crypto.randomUUID() + "." + f.name.split(".").pop();
+      const {error} = await db.storage.from("media").upload(path, f);
+      busy--;
+      if (error) return status.textContent = "Failed: " + error.message;
+      obj[key] = db.storage.from("media").getPublicUrl(path).data.publicUrl;
+      status.textContent = "✔ uploaded, now press Save";
+    };
+    return el("label", {}, label, status, input);
+  }
+  const input = el(type === "area" ? "textarea" : "input", {value: obj[key] || ""});
+  input.oninput = () => obj[key] = input.value;
+  return el("label", {}, label, input);
+}
+function list(key, label) {
+  const box = el("div");
+  const draw = () => {
+    box.replaceChildren(el("h2", {textContent: label}), ...data[key].map((item, i) =>
+      el("fieldset", {}, field(item, "title", "Title"), field(item, "text", "Text", "area"), field(item, "photo", "Photo ", "file"),
+        el("button", {textContent: "Delete", onclick: () => confirm("Delete this?") && (data[key].splice(i, 1), draw())}))),
+      el("button", {textContent: "+ Add", onclick: () => { data[key].push({}); draw(); }}));
+  };
+  draw();
+  return box;
+}
+
+async function open_() {
+  const {data: row, error} = await db.from("sites").select("data,open_at").eq("id", SITE_ID).single();
+  if (error) return say("This login cannot edit this site. " + error.message);
+  data = row.data; data.when ||= []; data.cards ||= [];
+  const extra = {password: "", openAt: ""};
+  if (row.open_at) { const d = new Date(row.open_at); extra.openAt = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+  const date = field(extra, "openAt", "Opening date and time (empty = open now)");
+  date.querySelector("input").type = "datetime-local";
+  date.querySelector("input").value = extra.openAt;
+  const save = el("button", {textContent: "Save", onclick: async () => {
+    if (busy) return say("Wait for the upload to finish.");
+    say("Saving…");
+    let r = await db.from("sites").update({data, open_at: extra.openAt ? new Date(extra.openAt).toISOString() : null}).eq("id", SITE_ID);
+    if (!r.error && extra.password) r = await db.rpc("set_password", {p_id: SITE_ID, p_pass: extra.password});
+    say(r.error ? "Failed: " + r.error.message : "Saved ✔");
+  }});
+  $("editor").append(
+    field(extra, "password", "New site password (empty = keep the old one)"), date,
+    field(data, "name", "Name"), field(data, "intro", "First page message", "area"),
+    field(data, "letter", "Birthday letter", "area"), field(data, "sign", "Your sign-off"),
+    field(data, "song", "Song ", "file"), field(data, "video", "Video in the letter ", "file"),
+    list("when", "Open when buttons"), list("cards", "Memory cards"),
+    el("h2", {textContent: "Ending"}), field(data, "wishPhoto", "Surprise photo ", "file"), field(data, "cakePhoto", "Photo above the cake ", "file"),
+    field(data, "wishTitle", "Wish title"), field(data, "wishText", "Wish message", "area"),
+    field(data, "endVideo", "Last video ", "file"), field(data, "whatsapp", "WhatsApp number with country code"),
+    el("div", {id: "bar"}, save));
+  $("login").hidden = true; $("editor").hidden = false; say("");
+}
+$("login").onsubmit = async e => {
+  e.preventDefault(); say("Logging in…");
+  const {error} = await db.auth.signInWithPassword({email: $("email").value, password: $("pass").value});
+  if (error) return say(error.message);
+  open_();
+};
+</script>
+</body>
+</html>
