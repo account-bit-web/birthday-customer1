@@ -71,6 +71,11 @@ button:active{transform:scale(.93)}
 #letter p:nth-child(2){animation-delay:.4s}#letter p:nth-child(3){animation-delay:.8s}#letter p:nth-child(4){animation-delay:1.2s}#letter p:nth-child(5){animation-delay:1.6s}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.js .reveal{opacity:1;transform:none}}
 </style>
+<style>
+/* lighter effects, so phones scroll smoothly */
+body::after{display:none}
+.glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:#ffffffb8}
+</style>
 </head>
 <body>
 <canvas id="fx" aria-hidden="true"></canvas>
@@ -183,7 +188,7 @@ let parts = [], last = 0;
 const size = () => { cv.width = innerWidth; cv.height = innerHeight; };
 addEventListener("resize", size); size();
 const rand = (a,b) => a + Math.random() * (b - a);
-const add = (type, x, y, o={}) => parts.length < 350 && parts.push({type, x, y, vx:rand(-.3,.3), vy:rand(-1,-.3), s:rand(10,20), life:1, fade:.006, color:["#b8405e","#d9707f","#e8b86d"][rand(0,3)|0], ...o});
+const add = (type, x, y, o={}) => parts.length < 110 && parts.push({type, x, y, vx:rand(-.3,.3), vy:rand(-1,-.3), s:rand(10,20), life:1, fade:.006, color:["#b8405e","#d9707f","#e8b86d"][rand(0,3)|0], ...o});
 function draw() {
   ctx.clearRect(0, 0, cv.width, cv.height);
   parts = parts.filter(p => (p.life -= p.fade) > 0);
@@ -195,7 +200,7 @@ function draw() {
     else if (p.type === "spark") { ctx.font = p.s + "px serif"; ctx.fillText("✦", p.x, p.y); }
     else if (p.type === "confetti") ctx.fillRect(p.x, p.y, 6, 10);
     else {
-      ctx.shadowColor = p.color; ctx.shadowBlur = 20; ctx.beginPath();
+      ctx.shadowColor = p.color; ctx.shadowBlur = 0; ctx.beginPath();
       if (p.type === "lantern") ctx.ellipse(p.x, p.y, p.s*.7, p.s, 0, 0, 7);
       else ctx.arc(p.x, p.y, p.s, 0, 7);
       ctx.fill(); ctx.shadowBlur = 0;
@@ -209,7 +214,7 @@ if (!calm) {
     if (document.hidden) return;
     add(Math.random() < .7 ? "heart" : "spark", rand(0,innerWidth), innerHeight + 20, {vy:rand(-1.2,-.5), fade:.003});
     if (Math.random() < .5) add("bokeh", rand(0,innerWidth), rand(0,innerHeight), {s:rand(8,30), vy:-.15, fade:.003});
-  }, 350);
+  }, 900);
   addEventListener("pointermove", e => {
     if (Date.now() - last < 50) return;
     last = Date.now();
@@ -286,7 +291,9 @@ const media = (url, parent, video) => {
   el.style.cssText = "display:block;width:100%;border-radius:1rem;margin:1rem auto";
   if (video) el.muted = el.autoplay = el.loop = el.playsInline = true;
   else { el.alt = "Our photo"; el.style.cursor = "zoom-in"; el.onclick = () => window.open(url); }
+  if (!video) el.decoding = "sync";
   parent.append(el);
+  if (video) new IntersectionObserver(x => x[0].isIntersecting ? el.play().catch(() => {}) : el.pause()).observe(el);
   return el;
 };
 [...$("whens").children].forEach((b, i) => b.addEventListener("click", () => media(CONFIG.whenPhotos[i], $("note"))));
@@ -310,6 +317,7 @@ $("replay").addEventListener("click", () => {
   }
   media(CONFIG.endVideo, $("wish"), true);
 });
+document.querySelectorAll(".cards img").forEach(i => { i.decoding = "sync"; i.decode?.().catch(() => {}); });
 startSong();
 </script>
 <script>
